@@ -16,6 +16,8 @@
 #viewport{position:relative;width:100%;height:274px}
 #cloud{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-2px}
 #cloud:active{cursor:grabbing}
+#moviePoints{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#triad{position:absolute;right:0;bottom:0;width:72px;height:72px;pointer-events:none}
 #scale{position:absolute;left:16px;bottom:8px;text-align:center;color:#c7dde1;border-bottom:2px solid #c7dde1;font-size:11px;line-height:19px;white-space:nowrap;pointer-events:none}
 #cloudStatus{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:#c1d9df;pointer-events:none;font-size:14px}
 .key{height:45px;gap:8px;font-size:13px;color:#d4e6e9;font-variant-numeric:tabular-nums}
@@ -24,8 +26,10 @@
 #allKey span{display:inline-flex;align-items:center;gap:6px;margin-right:10px}
 #allKey span::before{content:'';width:8px;height:8px;border-radius:50%;background:#ffac58}
 #allKey span:nth-child(2)::before{background:#56dcd8}
-#allKey label{display:flex;align-items:center;gap:5px;margin-left:auto;cursor:pointer}
-#mesh{margin:0;accent-color:#68cfcc}
+#allKey label{display:flex;align-items:center;gap:5px;margin-left:auto;cursor:pointer;white-space:nowrap}
+#allKey label+label{margin-left:6px}
+#allKey input{margin:0;width:14px;height:14px;min-height:0;padding:0;accent-color:#68cfcc}
+#allKey{flex-wrap:wrap}
 #cloudPanel [hidden]{display:none}
 #cloudPanel:fullscreen,#cloudPanel.expanded{display:flex;flex-direction:column;padding:14px;background:white}
 #cloudPanel.expanded{position:fixed;inset:0;z-index:99}
@@ -66,4 +70,11 @@
   .toolbar{margin-bottom:6px}
   .masthead-inner{min-height:43px}
   .timeline-head{margin-top:12px}
+  #triad{width:58px;height:58px}
+  #allKey{padding-inline:10px;gap:5px}
+}
+@media(max-width:375px){
+  #allKey{height:auto;min-height:38px;font-size:11px}
+  #allKey label+label{margin-left:2px}
+  #pointTitle{font-size:15px}
 }

@@ -8,11 +8,11 @@
   <meta name="description" content="V37 active touch simulation replays. Follow the UR5, wrist stereo depth and TacWeave-Lite mesh after each valid touch.">
   <link rel="stylesheet" href="../styles.css">
   <link rel="stylesheet" href="replay.css?v=points">
-  <link rel="stylesheet" href="points.css">
+  <link rel="stylesheet" href="points.css?v=registered">
   <title>V37 active touch | TacWeave</title>
   <script defer src="cases.js"></script>
   <script defer src="replay.js?v=points"></script>
-  <script type="module" src="points.js"></script>
+  <script type="module" src="points.js?v=registered"></script>
 </head>
 <body>
   <!-- Lucide icons, see icons.LICENSE -->
@@ -45,6 +45,7 @@
         <div id="theatre">
         <div class="player">
           <video id="movie" aria-label="Synchronized simulation" controls playsinline preload="metadata"></video>
+          <canvas id="moviePoints" width="1440" height="810" aria-hidden="true"></canvas>
           <button type="button" id="play" aria-label="Play replay" title="Play replay">
             <svg viewbox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"></path></svg>
           </button>
@@ -80,10 +81,11 @@
       </section>
       <section id="cloudPanel" aria-labelledby="pointTitle">
         <div class="toolbar">
-          <h3 id="pointTitle">TacTip point cloud</h3>
+          <h3 id="pointTitle">Registered points</h3>
           <div class="jump" role="group" aria-label="Cloud selection">
-            <button id="single" aria-pressed="true">This touch</button>
-            <button id="accumulate" aria-pressed="false">All touches</button>
+            <button id="accumulate" aria-pressed="true" title="All patches in the reconstruction frame">Merged</button>
+            <button id="latest" aria-pressed="false" title="Last patch in the reconstruction frame">Latest</button>
+            <button id="single" aria-pressed="false" title="Close-up of local deformation">Patch</button>
           </div>
         </div>
         <div class="cloud-body">
@@ -98,13 +100,15 @@
           </div>
           <div id="viewport">
             <canvas id="cloud" tabindex="0" aria-label="3D TacTip contact points" title="Drag to rotate. Scroll or pinch to zoom."></canvas>
+            <canvas id="triad" width="164" height="164" aria-hidden="true"></canvas>
             <span id="scale"></span>
             <span id="cloudStatus">Loading points…</span>
           </div>
-          <div id="depthKey" class="key"><span>Deformation</span>0<i></i>3 mm</div>
-          <div id="allKey" class="key" hidden>
-            <span>Latest</span><span>Earlier</span>
+          <div id="depthKey" class="key" hidden><span>Deformation</span>0<i></i>3 mm</div>
+          <div id="allKey" class="key">
+            <span>Latest</span><span id="pastKey">Earlier</span>
             <label><input type="checkbox" id="mesh" checked>Mesh</label>
+            <label><input type="checkbox" id="overlay" checked>On video</label>
           </div>
         </div>
       </section>
@@ -130,7 +134,8 @@
       <summary>Replay protocol and limitations</summary>
       <div>
         <p>Each TacTip point comes from an active pixel in the loaded tactile frame, recovered at the recorded joint pose. The colour scale measures the change in optical range from the unloaded skin. It is independent of the wrist depth image. Each recovered sequence reproduced the archived reconstruction at all eight steps.</p>
-        <p>This touch shows the entire patch before resampling. All touches shows the patches acquired so far, with the newest in orange. The translucent surface is a simplified preview of the latest completed reconstruction. Points appear at the end of the press, before the mesh updates. Display coordinates are relative to the first patch and rounded to 0.01 mm.</p>
+        <p>All contacts and predicted meshes share the fixed TacWeave-Lite frame, centred on the 160 mm workspace with axes (X, Z, −Y) relative to the simulator. The view stays fixed across steps. Merged shows every measured point, not just the 1024 balanced inputs. Latest isolates the newest patch without moving it. Patch shows its deformation up close. The viewer rounds positions to 0.01 mm and simplifies the translucent mesh. Points are not snapped to the predicted surface.</p>
+        <p>The 3D view adds points at the end of each valid press. The overlay on the video follows completed mesh updates after withdrawal. Both views show points through the surface, including those on the far side. The MP4 itself is unchanged.</p>
         <p>These are offline replays of the recorded V37 evaluation actions, not new policy rollouts. Each object starts from its original seed. We checked the robot's tool centre trajectory, attempt outcomes, per-touch Chamfer distances and saved meshes against the evaluation archive. The 19 early stops and one slip remain in the videos and do not update the mesh.</p>
         <p>The upper right panel shows the latest simulated D435i stereo depth after robot masking, with its own timestamp. The colour range is 100 to 500 mm. Black pixels have no valid measurement. A held frame is not a new observation. The lower panel shows the TacWeave-Lite mesh from accepted tactile observations. The object's CAD is not used as the reconstruction.</p>
         <p>The simulation clock is in seconds. Playback speed varies, with slower contact sequences and pauses at mesh updates. Contact jumps to the end of the press, before the new reconstruction. Mesh update jumps to the result after withdrawal. Thumbnails show the updated mesh in both modes.</p>

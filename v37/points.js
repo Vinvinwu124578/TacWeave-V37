@@ -18,7 +18,9 @@ const lut = Array.from({length:256},(_,i)=>{
   const a = 4*i/255, j = Math.min(3,Math.floor(a));
   return new THREE.Color(palette[j]).lerp(new THREE.Color(palette[j+1]),a-j);
 });
-let item, snapshots, step=-1, surface=-1, all=false, zoom=1, span=1;
+let item, snapshots, step=-1, surface=-1, mode='accumulate', zoom=1;
+let frame, merged;
+const movieLayer=$('moviePoints').getContext('2d');
 let latestRequest;
 const base=new THREE.Quaternion(), spin=new THREE.Quaternion();
 const cache = new Map();
@@ -35,6 +37,28 @@ function parse(row){
   signal.forEach((v,i)=>lut[v].toArray(rgb,i*3));
   return {xyz,rgb,view:row.view,vertices:coords(row.vertices),faces:decode(row.triangles,Uint16Array)};
 }
+function rotation(a){
+  return new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().set(a[0],a[1],a[2],0,a[3],a[4],a[5],0,a[6],a[7],a[8],0,0,0,0,1));
+}
+function register({camera,patches}){
+  const steps=patches.map(parse);
+  const points=new Float32Array(steps.reduce((n,p)=>n+p.xyz.length,0));
+  const target=new THREE.Vector3().fromArray(camera.target);
+  let offset=0;
+  for(const s of steps){
+    points.set(s.xyz,offset);
+    s.start=offset;
+    offset+=s.xyz.length;
+    s.end=offset;
+  }
+  // One framing for the whole recording, independent of step and visible layers.
+  return {steps,points,frame:{...camera,target,rotation:rotation(camera.axes)}};
+}
+function show(data){
+  snapshots=data.steps; frame=data.frame; merged=data.points;
+  sync(true);
+}
 function clear(){
   while(object.children.length){
     const child=object.children[0];
@@ -48,17 +72,18 @@ function loadObject(){
   item=window.V37_CASES.find(r=>r.index===id);
   if (!item) return;
   latestRequest=id;
-  spin.identity(); zoom=1;
+  spin.identity(); zoom=1; savedSpin.identity(); savedZoom=1;
   step=surface=-1;
-  snapshots=cache.get(id);
-  if(snapshots){ sync(true);return; }
+  snapshots=frame=merged=null;
+  if(cache.has(id)){show(cache.get(id));return;}
   clear();
+  overlay();
   draw();
   $('cloudStatus').hidden=false;
   $('cloudStatus').textContent='Loading points…';
   $('pointCount').textContent='';
   const script=document.createElement('script');
-  script.src='clouds/'+id+'.js';
+  script.src='clouds/'+id+'.js?v=registered';
   script.onerror=()=>{
     script.remove();
     if(latestRequest===id) $('cloudStatus').textContent='Could not load contact points.';
@@ -66,11 +91,11 @@ function loadObject(){
   script.onload=()=>script.remove();
   document.head.appendChild(script);
 }
-window.V37PatchData=(id,rows)=>{
-  const patches=rows.map(parse);
-  cache.set(id,patches);
+window.V37Registered=(id,payload)=>{
+  const data=register(payload);
+  cache.set(id,data);
   if(cache.size>4) cache.delete(cache.keys().next().value);
-  if(latestRequest===id){ snapshots=patches; sync(true); }
+  if(latestRequest===id)show(data);
 };
 
 // The loaded contact and the post-withdrawal mesh have distinct video timestamps.
@@ -80,9 +105,29 @@ function sync(force=false){
   const h=item.marks.filter(m=>t+0.0001>=m.press).length;
   const k=item.marks.filter(m=>t+0.0001>=m.time).length;
   if(force!==true && h===step && k===surface)return;
-  if(h!==step && !all){spin.identity();zoom=1;}
+  if(h!==step && mode==='single'){spin.identity();zoom=1;}
   step=h; surface=k;
   build();
+  overlay();
+}
+// Match the 480 x 270 orthographic viewport within the original 1440 x 810 video.
+function overlay(){
+  const ctx=movieLayer;
+  ctx.clearRect(0,0,1440,810);
+  if(!snapshots || surface<1 || !$('overlay').checked)return;
+  const {axes:a,target:c,height}=frame, scale=270/height;
+  const patch=snapshots[surface-1];
+  ctx.save();
+  ctx.beginPath();ctx.rect(932,459,480,270);ctx.clip();
+  ctx.translate(1172,594);
+  for(const [start,end,ink] of [[0,patch.start,'#106183'],[patch.start,patch.end,'#ff9d38']]){
+    ctx.fillStyle=ink;
+    for(let i=start;i<end;i+=3){
+      const x=merged[i]-c.x,y=merged[i+1]-c.y,z=merged[i+2]-c.z;
+      ctx.fillRect(scale*(a[0]*x+a[1]*y+a[2]*z)-.75,-scale*(a[3]*x+a[4]*y+a[5]*z)-.75,1.5,1.5);
+    }
+  }
+  ctx.restore();
 }
 function geometry(values){
   const geom=new THREE.BufferGeometry();
@@ -91,9 +136,10 @@ function geometry(values){
 }
 function build(){
   clear();
+  const all=mode!=='single';
   $('allKey').hidden=!all; $('depthKey').hidden=all;
-  $('single').setAttribute('aria-pressed',String(!all));
-  $('accumulate').setAttribute('aria-pressed',String(all));
+  $('pastKey').hidden=mode==='latest';
+  for(const id of ['single','latest','accumulate'])$(id).setAttribute('aria-pressed',String(mode===id));
   $('mesh').disabled=surface<1;
   if(!snapshots)return;
   $('cloudStatus').hidden=step>0;
@@ -103,12 +149,10 @@ function build(){
     draw();return;
   }
   const current=snapshots[step-1];
-  let total=0;
-  const bounds=new THREE.Box3();
-  for(let i=all?0:step-1;i<step;i++){
-    const patch=snapshots[i], active=i===step-1;
-    const geom=geometry(patch.xyz);
-    if(!all)geom.setAttribute('color',new THREE.BufferAttribute(patch.rgb,3));
+  const total=(mode==='accumulate'?current.end:current.end-current.start)/3;
+  function addCloud(start,end,active){
+    const geom=geometry(merged.subarray(start,end));
+    if(!all)geom.setAttribute('color',new THREE.BufferAttribute(current.rgb,3));
     const material=new THREE.PointsMaterial({
       vertexColors:!all, color:!all?0xffffff:active?0xffac58:0x56dcd8,
       sizeAttenuation:false, transparent:all, opacity:active?1:.76, depthTest:!all
@@ -117,57 +161,72 @@ function build(){
     points.userData.active=active;
     points.renderOrder=active?3:2;
     object.add(points);
-    total+=patch.xyz.length/3;
-    geom.computeBoundingBox(); bounds.union(geom.boundingBox);
   }
+  if(mode==='accumulate' && current.start)addCloud(0,current.start,false);
+  addCloud(current.start,current.end,true);
   if(all && surface>0 && $('mesh').checked){
     const s=snapshots[surface-1], geom=geometry(s.vertices);
     geom.setIndex(new THREE.BufferAttribute(s.faces,1));
-    geom.computeVertexNormals(); geom.computeBoundingBox();
-    bounds.union(geom.boundingBox);
+    geom.computeVertexNormals();
     const material=new THREE.MeshPhongMaterial({color:0xbdd8eb,side:THREE.DoubleSide,
       transparent:true,opacity:.28,depthWrite:false,shininess:12});
     const mesh=new THREE.Mesh(geom,material);
     mesh.renderOrder=1;
     object.add(mesh);
   }
-  const center=bounds.getCenter(new THREE.Vector3());
-  let r2=0;
-  const v=new THREE.Vector3();
-  for(const obj of object.children){
-    obj.position.copy(center).negate();
-    const a=obj.geometry.attributes.position;
-    for(let i=0;i<a.count;i++)r2=Math.max(r2,v.fromBufferAttribute(a,i).distanceToSquared(center));
-  }
-  span=Math.max(.2,2*Math.sqrt(r2));
   if(all){
-    base.setFromEuler(new THREE.Euler(-1.13,0,-.55,'XYZ'));
+    base.copy(frame.rotation);
   }else{
-    const a=current.view;
-    const frame=new THREE.Matrix4().set(a[0],a[1],a[2],0,a[3],a[4],a[5],0,a[6],a[7],a[8],0,0,0,0,1);
-    base.setFromEuler(new THREE.Euler(-.54,.14,.12)).multiply(new THREE.Quaternion().setFromRotationMatrix(frame));
+    base.setFromEuler(new THREE.Euler(-.54,.14,.12)).multiply(rotation(current.view));
   }
-  $('pointCount').textContent=(all && step>1?'Touches 1–':'Touch ')+step+' · '+total.toLocaleString('en-US')+' points';
+  $('pointCount').textContent=(mode==='accumulate' && step>1?'Touches 1–':'Touch ')+step+' · '+total.toLocaleString('en-US')+' points';
   draw();
 }
 
+function triad(){
+  const icon=$('triad');
+  icon.hidden=mode==='single' || !object.children.length;
+  if(icon.hidden)return;
+  const ctx=icon.getContext('2d');
+  ctx.clearRect(0,0,164,164);
+  ctx.lineWidth=3;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 21px Arial';
+  const v=new THREE.Vector3();
+  ['#ff997e','#7bdec4','#89bafc'].forEach((color,i)=>{
+    v.set(0,0,0).setComponent(i,1).applyQuaternion(object.quaternion);
+    if(Math.hypot(v.x,v.y)<.28)return;
+    ctx.fillStyle=ctx.strokeStyle=color;
+    ctx.beginPath();ctx.moveTo(82,82);ctx.lineTo(82+47*v.x,82-47*v.y);ctx.stroke();
+    const r=47+16/Math.hypot(v.x,v.y);
+    ctx.fillText('XYZ'[i],82+r*v.x,82-r*v.y);
+  });
+}
 function draw(){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
   const dpr=Math.min(2,devicePixelRatio);
+  const all=mode!=='single';
   object.quaternion.copy(spin).multiply(base);
-  object.updateMatrixWorld();
-  // Size the projected footprint instead of leaving the corners of a 3D bounding sphere empty.
-  let x=0,y=0;
-  const point=new THREE.Vector3();
-  for(const o of object.children){
-    const pos=o.geometry.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      point.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);
-      x=Math.max(x,Math.abs(point.x));y=Math.max(y,Math.abs(point.y));
+  const center=new THREE.Vector3();
+  let x=.1,y=.1;
+  if(object.children.length){
+    if(all)center.copy(frame.target);
+    else new THREE.Box3().setFromArray(snapshots[step-1].xyz).getCenter(center);
+    // Move the camera pivot, never transform one patch independently of the others.
+    object.position.copy(center).negate().applyQuaternion(object.quaternion);
+    const point=new THREE.Vector3();
+    function fit(array){
+      for(let i=0;i<array.length;i+=3){
+        point.fromArray(array,i).sub(center).applyQuaternion(object.quaternion);
+        x=Math.max(x,Math.abs(point.x));y=Math.max(y,Math.abs(point.y));
+      }
     }
+    if(all){
+      fit(merged);
+      for(const s of snapshots)fit(s.vertices);
+    }else fit(snapshots[step-1].xyz);
   }
-  const s=Math.min((w-34)/Math.max(.1,2*x),(h-35)/Math.max(.1,2*y),1.85*Math.min(w-34,h-25)/span)*zoom;
+  object.updateMatrixWorld();
+  const s=Math.min((w-34)/(2*x),(h-35)/(2*y))*zoom;
   camera.left=-w/(2*s); camera.right=-camera.left;
   camera.top=h/(2*s); camera.bottom=-camera.top;
   camera.updateProjectionMatrix();
@@ -182,6 +241,7 @@ function draw(){
     }
     renderer.render(scene,camera);
   }else drawFlat(w,h,s,dpr);
+  triad();
   const unit=60/s, mag=10**Math.floor(Math.log10(unit));
   const length=[1,2,5,10].reduce((a,b)=>Math.abs(a-unit/mag)<Math.abs(b-unit/mag)?a:b)*mag;
   $('scale').hidden=!object.children.length;
@@ -230,9 +290,16 @@ function rotate(dx,dy){
 function magnify(scale){
   zoom=Math.max(.42,Math.min(7,zoom*scale));draw();
 }
-function toggleMode(accumulated){
-  if(all===accumulated)return;
-  all=accumulated;spin.identity();zoom=1;build();
+const savedSpin=new THREE.Quaternion();
+let savedZoom=1;
+function toggleMode(next){
+  if(mode===next)return;
+  if(next==='single'){
+    savedSpin.copy(spin);savedZoom=zoom;spin.identity();zoom=1;
+  }else if(mode==='single'){
+    spin.copy(savedSpin);zoom=savedZoom;
+  }
+  mode=next;build();
 }
 const pointers=new Map();
 function distance(){
@@ -263,9 +330,9 @@ canvas.addEventListener('keydown',e=>{
     '+':()=>magnify(1.2),'-':()=>magnify(1/1.2),Home:reset};
   if(actions[e.key]){e.preventDefault();actions[e.key]();}
 });
-$('single').onclick=()=>toggleMode(false);
-$('accumulate').onclick=()=>toggleMode(true);
+for(const id of ['single','latest','accumulate'])$(id).onclick=()=>toggleMode(id);
 $('mesh').onchange=build;
+$('overlay').onchange=overlay;
 $('resetCamera').onclick=reset;
 function expanded(){
   const on=panel.matches(':fullscreen,.expanded');
