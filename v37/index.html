@@ -4,12 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:,">
   <meta name="description" content="V37 active touch simulation replays. Follow the UR5, wrist stereo depth and TacWeave-Lite mesh after each valid touch.">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="replay.css">
+  <link rel="stylesheet" href="replay.css?v=points">
+  <link rel="stylesheet" href="points.css">
   <title>V37 active touch | TacWeave</title>
   <script defer src="cases.js"></script>
-  <script defer src="replay.js"></script>
+  <script defer src="replay.js?v=points"></script>
+  <script type="module" src="points.js"></script>
 </head>
 <body>
   <!-- Lucide icons, see icons.LICENSE -->
@@ -75,6 +78,36 @@
         <dl id="metrics"></dl>
         <p id="attempts"></p>
       </section>
+      <section id="cloudPanel" aria-labelledby="pointTitle">
+        <div class="toolbar">
+          <h3 id="pointTitle">TacTip point cloud</h3>
+          <div class="jump" role="group" aria-label="Cloud selection">
+            <button id="single" aria-pressed="true">This touch</button>
+            <button id="accumulate" aria-pressed="false">All touches</button>
+          </div>
+        </div>
+        <div class="cloud-body">
+          <div class="cloud-summary">
+            <span id="pointCount"></span>
+            <button id="resetCamera" title="Reset 3D view" aria-label="Reset 3D view">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+            </button>
+            <button id="expandCloud" title="Expand point cloud" aria-label="Expand point cloud">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+            </button>
+          </div>
+          <div id="viewport">
+            <canvas id="cloud" tabindex="0" aria-label="3D TacTip contact points" title="Drag to rotate. Scroll or pinch to zoom."></canvas>
+            <span id="scale"></span>
+            <span id="cloudStatus">Loading points…</span>
+          </div>
+          <div id="depthKey" class="key"><span>Deformation</span>0<i></i>3 mm</div>
+          <div id="allKey" class="key" hidden>
+            <span>Latest</span><span>Earlier</span>
+            <label><input type="checkbox" id="mesh" checked>Mesh</label>
+          </div>
+        </div>
+      </section>
       <aside aria-label="Replay library">
         <label class="find">
           <svg viewbox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
@@ -96,6 +129,8 @@
     <details class="methods">
       <summary>Replay protocol and limitations</summary>
       <div>
+        <p>Each TacTip point comes from an active pixel in the loaded tactile frame, recovered at the recorded joint pose. The colour scale measures the change in optical range from the unloaded skin. It is independent of the wrist depth image. Each recovered sequence reproduced the archived reconstruction at all eight steps.</p>
+        <p>This touch shows the entire patch before resampling. All touches shows the patches acquired so far, with the newest in orange. The translucent surface is a simplified preview of the latest completed reconstruction. Points appear at the end of the press, before the mesh updates. Display coordinates are relative to the first patch and rounded to 0.01 mm.</p>
         <p>These are offline replays of the recorded V37 evaluation actions, not new policy rollouts. Each object starts from its original seed. We checked the robot's tool centre trajectory, attempt outcomes, per-touch Chamfer distances and saved meshes against the evaluation archive. The 19 early stops and one slip remain in the videos and do not update the mesh.</p>
         <p>The upper right panel shows the latest simulated D435i stereo depth after robot masking, with its own timestamp. The colour range is 100 to 500 mm. Black pixels have no valid measurement. A held frame is not a new observation. The lower panel shows the TacWeave-Lite mesh from accepted tactile observations. The object's CAD is not used as the reconstruction.</p>
         <p>The simulation clock is in seconds. Playback speed varies, with slower contact sequences and pauses at mesh updates. Contact jumps to the end of the press, before the new reconstruction. Mesh update jumps to the result after withdrawal. Thumbnails show the updated mesh in both modes.</p>

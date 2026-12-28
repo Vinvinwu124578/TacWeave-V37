@@ -139,6 +139,7 @@
     $('save').href = 'media/' + id + '.mp4';
     $('save').download = 'V37-' + item.category.replaceAll(' ','-') + '-' + id + '.mp4';
     video.poster = 'media/' + id + '.jpg';
+    video.dataset.objectId = id;
     video.src = $('save').href;
     video.setAttribute('aria-label',name(item)+' simulation and reconstruction');
     $('length').textContent = clock(item.duration);
@@ -146,6 +147,7 @@
     $('seek').max = item.duration;
     $('seek').value = 0;
     video.load();
+    video.dispatchEvent(new Event('replaychange'));
     thumbs.length = 0;
     item.marks.forEach((m,idx) => {
       const el = element('button');
