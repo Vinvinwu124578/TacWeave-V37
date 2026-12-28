@@ -8,11 +8,11 @@
   <meta name="description" content="V37 active touch simulation replays. Follow the UR5, wrist stereo depth and TacWeave-Lite mesh after each valid touch.">
   <link rel="stylesheet" href="../styles.css">
   <link rel="stylesheet" href="replay.css?v=points">
-  <link rel="stylesheet" href="points.css?v=registered">
+  <link rel="stylesheet" href="points.css?v=inputs">
   <title>V37 active touch | TacWeave</title>
   <script defer src="cases.js"></script>
   <script defer src="replay.js?v=points"></script>
-  <script type="module" src="points.js?v=registered"></script>
+  <script type="module" src="points.js?v=inputs"></script>
 </head>
 <body>
   <!-- Lucide icons, see icons.LICENSE -->
@@ -89,8 +89,12 @@
           </div>
         </div>
         <div class="cloud-body">
+          <div class="jump" id="pointSource" role="group" aria-label="Point source">
+            <button type="button" id="network" aria-pressed="true" title="Balanced TacWeave-Lite input at this step">Network input</button>
+            <button type="button" id="raw" aria-pressed="false" title="All measured TacTip points before sampling">Raw points</button>
+          </div>
           <div class="cloud-summary">
-            <span id="pointCount"></span>
+            <div class="count-label"><span id="pointCount"></span><small id="distinct"></small></div>
             <button id="resetCamera" title="Reset 3D view" aria-label="Reset 3D view">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
             </button>
@@ -134,7 +138,8 @@
       <summary>Replay protocol and limitations</summary>
       <div>
         <p>Each TacTip point comes from an active pixel in the loaded tactile frame, recovered at the recorded joint pose. The colour scale measures the change in optical range from the unloaded skin. It is independent of the wrist depth image. Each recovered sequence reproduced the archived reconstruction at all eight steps.</p>
-        <p>All contacts and predicted meshes share the fixed TacWeave-Lite frame, centred on the 160 mm workspace with axes (X, Z, −Y) relative to the simulator. The view stays fixed across steps. Merged shows every measured point, not just the 1024 balanced inputs. Latest isolates the newest patch without moving it. Patch shows its deformation up close. The viewer rounds positions to 0.01 mm and simplifies the translucent mesh. Points are not snapped to the predicted surface.</p>
+        <p>Network input shows the 1024 samples fed to TacWeave-Lite at each reconstruction. The budget is redistributed across all valid contacts at every step. A patch with fewer points than its share contributes repeated samples at the same positions. Raw points shows the measurements before sampling. Both sources use the same reconstruction and camera.</p>
+        <p>All contacts and predicted meshes share the fixed TacWeave-Lite frame, centred on the 160 mm workspace with axes (X, Z, −Y) relative to the simulator. Merged combines the selected samples across all touches so far. Latest isolates the newest patch without moving it. Patch shows its deformation up close. The viewer rounds positions to 0.01 mm and simplifies the translucent mesh. Points are not snapped to the predicted surface.</p>
         <p>The 3D view adds points at the end of each valid press. The overlay on the video follows completed mesh updates after withdrawal. Both views show points through the surface, including those on the far side. The MP4 itself is unchanged.</p>
         <p>These are offline replays of the recorded V37 evaluation actions, not new policy rollouts. Each object starts from its original seed. We checked the robot's tool centre trajectory, attempt outcomes, per-touch Chamfer distances and saved meshes against the evaluation archive. The 19 early stops and one slip remain in the videos and do not update the mesh.</p>
         <p>The upper right panel shows the latest simulated D435i stereo depth after robot masking, with its own timestamp. The colour range is 100 to 500 mm. Black pixels have no valid measurement. A held frame is not a new observation. The lower panel shows the TacWeave-Lite mesh from accepted tactile observations. The object's CAD is not used as the reconstruction.</p>

@@ -19,7 +19,7 @@ const lut = Array.from({length:256},(_,i)=>{
   return new THREE.Color(palette[j]).lerp(new THREE.Color(palette[j+1]),a-j);
 });
 let item, snapshots, step=-1, surface=-1, mode='accumulate', zoom=1;
-let frame, merged;
+let frame, merged, source='network';
 const movieLayer=$('moviePoints').getContext('2d');
 let latestRequest;
 const base=new THREE.Quaternion(), spin=new THREE.Quaternion();
@@ -41,16 +41,35 @@ function rotation(a){
   return new THREE.Quaternion().setFromRotationMatrix(
     new THREE.Matrix4().set(a[0],a[1],a[2],0,a[3],a[4],a[5],0,a[6],a[7],a[8],0,0,0,0,1));
 }
+// Each step rebalances all earlier patches. Preserve input order and repeated rays.
+function networkView(points, patch, encoded){
+  const indices=decode(encoded,Uint16Array);
+  const first=indices.findIndex(i=>i*3>=patch.start);
+  if(indices.length!==1024 || first<0)throw Error('Invalid V37 input indices');
+  const xyz=new Float32Array(indices.length*3);
+  const rgb=new Float32Array((indices.length-first)*3);
+  indices.forEach((index,i)=>{
+    const pos=index*3;
+    xyz.set(points.subarray(pos,pos+3),i*3);
+    if(i>=first){
+      const local=pos-patch.start;
+      rgb.set(patch.rgb.subarray(local,local+3),(i-first)*3);
+    }
+  });
+  return {xyz,start:first*3,rgb,unique:new Set(indices).size,
+          latestUnique:new Set(indices.subarray(first)).size};
+}
 function register({camera,patches}){
   const steps=patches.map(parse);
   const points=new Float32Array(steps.reduce((n,p)=>n+p.xyz.length,0));
   const target=new THREE.Vector3().fromArray(camera.target);
   let offset=0;
-  for(const s of steps){
+  for(const [i,s] of steps.entries()){
     points.set(s.xyz,offset);
     s.start=offset;
     offset+=s.xyz.length;
-    s.end=offset;
+    s.raw={xyz:points.subarray(0,offset),start:s.start,rgb:s.rgb};
+    s.network=networkView(points,s,patches[i].input);
   }
   // One framing for the whole recording, independent of step and visible layers.
   return {steps,points,frame:{...camera,target,rotation:rotation(camera.axes)}};
@@ -82,8 +101,9 @@ function loadObject(){
   $('cloudStatus').hidden=false;
   $('cloudStatus').textContent='Loading points…';
   $('pointCount').textContent='';
+  $('distinct').textContent='';
   const script=document.createElement('script');
-  script.src='clouds/'+id+'.js?v=registered';
+  script.src='clouds/'+id+'.js?v=inputs';
   script.onerror=()=>{
     script.remove();
     if(latestRequest===id) $('cloudStatus').textContent='Could not load contact points.';
@@ -116,14 +136,14 @@ function overlay(){
   ctx.clearRect(0,0,1440,810);
   if(!snapshots || surface<1 || !$('overlay').checked)return;
   const {axes:a,target:c,height}=frame, scale=270/height;
-  const patch=snapshots[surface-1];
+  const {xyz,start:split}=snapshots[surface-1][source];
   ctx.save();
   ctx.beginPath();ctx.rect(932,459,480,270);ctx.clip();
   ctx.translate(1172,594);
-  for(const [start,end,ink] of [[0,patch.start,'#106183'],[patch.start,patch.end,'#ff9d38']]){
+  for(const [start,end,ink] of [[0,split,'#106183'],[split,xyz.length,'#ff9d38']]){
     ctx.fillStyle=ink;
     for(let i=start;i<end;i+=3){
-      const x=merged[i]-c.x,y=merged[i+1]-c.y,z=merged[i+2]-c.z;
+      const x=xyz[i]-c.x,y=xyz[i+1]-c.y,z=xyz[i+2]-c.z;
       ctx.fillRect(scale*(a[0]*x+a[1]*y+a[2]*z)-.75,-scale*(a[3]*x+a[4]*y+a[5]*z)-.75,1.5,1.5);
     }
   }
@@ -139,8 +159,10 @@ function build(){
   const all=mode!=='single';
   $('allKey').hidden=!all; $('depthKey').hidden=all;
   $('pastKey').hidden=mode==='latest';
+  for(const id of ['network','raw'])$(id).setAttribute('aria-pressed',String(source===id));
   for(const id of ['single','latest','accumulate'])$(id).setAttribute('aria-pressed',String(mode===id));
   $('mesh').disabled=surface<1;
+  $('distinct').textContent='';
   if(!snapshots)return;
   $('cloudStatus').hidden=step>0;
   if(step<1){
@@ -149,10 +171,14 @@ function build(){
     draw();return;
   }
   const current=snapshots[step-1];
-  const total=(mode==='accumulate'?current.end:current.end-current.start)/3;
+  const selection=current[source];
+  const {xyz,start:split,rgb}=selection;
+  const total=(xyz.length-(mode==='accumulate'?0:split))/3;
+  const unique=mode==='accumulate'?selection.unique:selection.latestUnique;
+  if(unique<total)$('distinct').textContent=unique.toLocaleString('en-US')+' unique';
   function addCloud(start,end,active){
-    const geom=geometry(merged.subarray(start,end));
-    if(!all)geom.setAttribute('color',new THREE.BufferAttribute(current.rgb,3));
+    const geom=geometry(xyz.subarray(start,end));
+    if(!all)geom.setAttribute('color',new THREE.BufferAttribute(rgb,3));
     const material=new THREE.PointsMaterial({
       vertexColors:!all, color:!all?0xffffff:active?0xffac58:0x56dcd8,
       sizeAttenuation:false, transparent:all, opacity:active?1:.76, depthTest:!all
@@ -162,8 +188,8 @@ function build(){
     points.renderOrder=active?3:2;
     object.add(points);
   }
-  if(mode==='accumulate' && current.start)addCloud(0,current.start,false);
-  addCloud(current.start,current.end,true);
+  if(mode==='accumulate' && split)addCloud(0,split,false);
+  addCloud(split,xyz.length,true);
   if(all && surface>0 && $('mesh').checked){
     const s=snapshots[surface-1], geom=geometry(s.vertices);
     geom.setIndex(new THREE.BufferAttribute(s.faces,1));
@@ -331,6 +357,12 @@ canvas.addEventListener('keydown',e=>{
   if(actions[e.key]){e.preventDefault();actions[e.key]();}
 });
 for(const id of ['single','latest','accumulate'])$(id).onclick=()=>toggleMode(id);
+for(const id of ['network','raw'])$(id).onclick=()=>{
+  if(source===id)return;
+  source=id;
+  build();
+  overlay();
+};
 $('mesh').onchange=build;
 $('overlay').onchange=overlay;
 $('resetCamera').onclick=reset;

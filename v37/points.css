@@ -7,9 +7,17 @@
 #pointTitle{font:500 20px/1.15 var(--serif)}
 #cloudPanel .jump button{padding:4px 8px}
 .cloud-body{background:#10232e;border-radius:4px;color:#eef7f7;overflow:hidden}
+#pointSource{margin:10px 12px 0;border-color:#3c5763;background:#0b1c25;align-self:center}
+#pointSource button{flex:1;color:#bfd6df;white-space:nowrap;font-weight:550}
+#pointSource button:hover{background:#26434e}
+#pointSource button[aria-pressed=true]{background:#74e2cf;color:#10232e}
+#cloudPanel:is(:fullscreen,.expanded) #pointSource{width:min(450px,calc(100% - 24px))}
 .cloud-summary,.key{display:flex;align-items:center;padding-inline:14px}
 .cloud-summary{height:42px;font-size:14px;font-variant-numeric:tabular-nums}
-#pointCount{flex:1;color:#bce1e6;font-weight:550}
+.count-label{flex:1;line-height:1.2}
+#pointCount{color:#bce1e6;font-weight:550}
+#distinct{display:inline-block;margin-right:3px;color:#bed0d5;font-size:12px}
+#distinct:not(:empty)::before{content:' \00b7\00a0';margin-left:4px}
 .cloud-summary button{display:grid;place-items:center;width:32px;height:32px;border-radius:4px;color:#deeeee}
 .cloud-summary button:hover{background:#365261}
 .cloud-summary svg{width:17px;height:17px}
