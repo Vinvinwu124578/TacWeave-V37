@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="V37 active touch simulation replays. Follow the UR5, wrist stereo depth and TacWeave-Lite mesh after each valid touch.">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="replay.css">
+  <title>V37 active touch | TacWeave</title>
+  <script defer src="cases.js"></script>
+  <script defer src="replay.js"></script>
+</head>
+<body>
+  <!-- Lucide icons, see icons.LICENSE -->
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>TacWeave</a>
+      <span class="archive">Research archive</span>
+      </div>
+  </header>
+  <main>
+    <div class="titlebar">
+      <div>
+        <h1>V37 active touch</h1>
+        <p id="counts" class="protocol">UR5 simulation with TacWeave-Lite</p>
+      </div>
+      <a href="touches.csv" class="download" download>Per-touch metrics CSV</a>
+    </div>
+    <div class="viewer">
+      <section class="screen" aria-labelledby="object">
+        <div class="toolbar">
+          <h2 id="object"></h2>
+          <nav class="actions" aria-label="Selected replay">
+            <a id="save" title="Download MP4" aria-label="Download MP4" download>
+              <svg viewbox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path></svg>
+            </a>
+            <button type="button" id="prevCase" title="Previous object" aria-label="Previous object"><svg viewbox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+            <button type="button" id="nextCase" title="Next object" aria-label="Next object"><svg viewbox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+          </nav>
+        </div>
+        <div id="theatre">
+        <div class="player">
+          <video id="movie" aria-label="Synchronized simulation" controls playsinline preload="metadata"></video>
+          <button type="button" id="play" aria-label="Play replay" title="Play replay">
+            <svg viewbox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"></path></svg>
+          </button>
+        </div>
+        <div class="transport">
+          <button type="button" title="Play" aria-label="Play" id="toggle">
+            <svg viewbox="0 0 24 24" aria-hidden="true" id="start-icon"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"></path></svg>
+            <svg viewbox="0 0 24 24" aria-hidden="true" id="pause-icon"><rect x="14" y="3" width="5" height="18" rx="1"></rect><rect x="5" y="3" width="5" height="18" rx="1"></rect></svg>
+          </button>
+          <span id="elapsed">0:00</span>
+          <input type="range" id="seek" min="0" max="1" step="0.05" value="0" aria-label="Video position">
+          <span id="length"></span>
+          <select id="rate" aria-label="Playback speed" title="Playback speed">
+            <option value=".25">0.25×</option><option value=".5">0.5×</option>
+            <option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+          </select>
+          <button type="button" title="Full screen" aria-label="Full screen" id="expand">
+            <svg viewbox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+          </button>
+        </div>
+        </div>
+        <p id="error" role="alert" hidden></p>
+        <div class="timeline-head">
+          <h3>Valid touches</h3>
+          <div class="jump" role="group" aria-label="Jump to">
+            <button id="contact" type="button" aria-pressed="false">Contact</button>
+            <button id="update" type="button" aria-pressed="true">Mesh update</button>
+          </div>
+        </div>
+        <div id="touches" aria-label="Touch timeline"></div>
+        <dl id="metrics"></dl>
+        <p id="attempts"></p>
+      </section>
+      <aside aria-label="Replay library">
+        <label class="find">
+          <svg viewbox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
+          <input id="filter" type="search" aria-label="Find object" placeholder="Search by object or ID" autocomplete="off">
+        </label>
+        <div class="list-head">
+          <span id="matches" role="status">Objects</span>
+          <select id="order" aria-label="Sort objects">
+            <option value="id">Object ID</option>
+            <option value="name">Name</option>
+            <option value="cd">Lowest final CD</option>
+            <option value="f">Highest final F-score</option>
+            <option value="duration">Shortest sim. time</option>
+          </select>
+        </div>
+        <div id="library"></div>
+      </aside>
+    </div>
+    <details class="methods">
+      <summary>Replay protocol and limitations</summary>
+      <div>
+        <p>These are offline replays of the recorded V37 evaluation actions, not new policy rollouts. Each object starts from its original seed. We checked the robot's tool centre trajectory, attempt outcomes, per-touch Chamfer distances and saved meshes against the evaluation archive. The 19 early stops and one slip remain in the videos and do not update the mesh.</p>
+        <p>The upper right panel shows the latest simulated D435i stereo depth after robot masking, with its own timestamp. The colour range is 100 to 500 mm. Black pixels have no valid measurement. A held frame is not a new observation. The lower panel shows the TacWeave-Lite mesh from accepted tactile observations. The object's CAD is not used as the reconstruction.</p>
+        <p>The simulation clock is in seconds. Playback speed varies, with slower contact sequences and pauses at mesh updates. Contact jumps to the end of the press, before the new reconstruction. Mesh update jumps to the result after withdrawal. Thumbnails show the updated mesh in both modes.</p>
+        <p>Each step reports Chamfer distance (CD, lower is better) in millimetres and F-score at 2 mm (higher is better). These simulation metrics are separate from the paper gallery's normalized CD and F@0.02. The original V37 evaluation logged no executed body collisions. This is not a real-world safety guarantee.</p>
+      </div>
+    </details>
+    <footer><span>TacWeave simulation archive</span><span>V37 · TacWeave-Lite</span></footer>
+  </main>
+  <noscript>JavaScript is required for the replay viewer.</noscript>
+</body>
+</html>
